@@ -1,6 +1,7 @@
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { createHash } from 'node:crypto'
-import { connect } from './client.js'
+import { recall, sensitive } from './policy.js'
+import { connect, validId } from './client.js'
 
 export const name = 'dsh-memora'
 export const inject = ['tools']
@@ -46,6 +47,11 @@ function observation({ text, project, source = 'dsh', occurred_at, id }, exec) {
 
 export function apply(ctx) {
   const api = connect({ url: process.env.MEMORA_URL, token: process.env.MEMORA_TOKEN })
+  const project = process.env.MEMORA_PROJECT
+  if (project && !validId(project)) throw new Error('Invalid MEMORA_PROJECT')
+  ctx.on('agent/pre-step', recall(api, {
+    project, automatic: process.env.MEMORA_AUTO_SAVE !== '0', search: process.env.MEMORA_AUTO_SEARCH !== '0'
+  }))
   for (const [operation, [description, parameters]] of Object.entries(tools)) {
     ctx.tools.register(defineTool({
       name: 'memora_' + operation, host: 'independent', description, parameters,
@@ -54,6 +60,9 @@ export function apply(ctx) {
         render: (_, result) => [{ type: 'text', text: JSON.stringify(result) }]
       },
       async execute(args, exec) {
+        if (args.text && sensitive([args.text, args.title, args.source].join(" "))) {
+          throw new Error("Remove credential-like content before saving.")
+        }
         const input = operation === 'remember' ? observation(args, exec) : args
         return api[operation](input, exec.signal)
       }
