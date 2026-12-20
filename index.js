@@ -30,6 +30,12 @@ const tools = {
     query: string('Up to 512 UTF-8 bytes.'), project,
     limit: { type: 'integer', description: '1 to 50' }
   }],
+  topics: ['List project topics.', { project: { ...project, required: true }, after: string('Next cursor.') }],
+  dream: ['Review via service model. Default start all. Show preview and ask before publish.', {
+    action: string('start/get/list/cancel/publish'), id: string('Job ID after start.'),
+    project, key: string('Topic in project.'), mode: string('incremental or deep'),
+    approved: string('Confirmed zero-based indices as JSON array.'), offset: { type: 'integer', description: 'Preview offset.' }
+  }],
   topic: ['Read topic synthesis and member links.', { ...ref, after: string('Previous next cursor.') }],
   read: ['Verify a hit and get its etag.', ref],
   remember: ['Integrate a fact. Check action. For local_draft specify project and use put for edits.', {
@@ -54,6 +60,33 @@ function observation({ text, project, source = 'dsh', occurred_at, id }, exec) {
 export function apply(ctx, config = Config({})) {
   const api = memoryService(ctx, config)
   ctx.inject(['webServer'], scope => {
+    scope.effect(() => scope.webServer.register({
+      kind: 'exact', path: '/memora/dream', auth: 'required',
+      async handler(req, res, peer) {
+        if (peer?.principal?.kind !== 'owner') return res.writeHead(403).end()
+        if (req.method !== 'POST') return res.writeHead(405).end()
+        if (req.headers['x-memora'] !== 'dream' || (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin'))
+          return res.writeHead(403).end()
+        res.setHeader('Cache-Control', 'no-store')
+        res.setHeader('Content-Type', 'application/json')
+        try {
+          let body = ''
+          req.setEncoding('utf8')
+          for await (const chunk of req) {
+            body += chunk
+            if (body.length > 65536) return res.writeHead(413).end()
+          }
+          const args = JSON.parse(body)
+          if (!args?.action) return res.writeHead(400).end()
+          const method = args.action === 'topics' ? 'topics' : 'dream'
+          const value = await api[method](args, AbortSignal.timeout(32000))
+          res.writeHead(200).end(JSON.stringify(value))
+        } catch (error) {
+          const status = Number(/^Memora HTTP (\d{3})/.exec(error.message)?.[1]) || 400
+          res.writeHead(status).end('{}')
+        }
+      }
+    }))
     scope.effect(() => scope.webServer.register({
       kind: 'exact', path: '/memora/status', auth: 'required',
       async handler(req, res, peer) {
@@ -87,6 +120,19 @@ export function apply(ctx, config = Config({})) {
         render: (_, result) => [{ type: 'text', text: JSON.stringify(result) }]
       },
       async execute(args, exec) {
+        if (operation === 'dream') {
+          const { action = 'start', offset = 0 } = args
+          if (!['start', 'get', 'list', 'cancel', 'publish'].includes(action) || !Number.isSafeInteger(offset) || offset < 0)
+            throw new Error('Invalid Dream action or offset.')
+          const approved = action === 'publish' ? JSON.parse(args.approved) : undefined
+          const result = await api.dream({ ...args, approved }, exec.signal)
+          const { changes, ...status } = result
+          if (action !== 'get' || !changes || result.state === 'running') return status
+          return { ...status, count: changes.length, changes: changes.slice(offset, offset + 4).map((c, i) => ({
+            index: offset + i, action: c.action, reason: c.reason, project: c.before.project || '', key: c.key,
+            before: c.before.text, text: c.text, target: c.target, evidence: c.evidence?.text
+          })) }
+        }
         const input = operation === 'remember' ? observation(args, exec) : args
         return api[operation](input, exec.signal)
       }

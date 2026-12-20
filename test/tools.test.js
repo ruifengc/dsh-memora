@@ -11,7 +11,7 @@ export function install() {
 test('native DSH schemas validate calls and retry IDs include session provenance', async t => {
   process.env.MEMORA_URL = 'http://127.0.0.1:8787'
   const { tools } = install()
-  assert.equal(Object.keys(tools).length, 8)
+  assert.equal(Object.keys(tools).length, 10)
   const sent = []
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     if (url.endsWith("/status")) return Response.json({ service: "memora", llm_configured: true })

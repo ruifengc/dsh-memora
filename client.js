@@ -55,6 +55,29 @@ export function connect({ url = 'http://127.0.0.1:8787', token } = {}) {
     query: ({ query, project, limit }, s) => request('/query', s, {
       method: 'POST', body: { query, project, limit }
     }),
+    topics: ({ project, after }, s) => {
+      if (project !== '' && !validId(project)) throw new Error('Specify a project or "" for personal.')
+      return request('/projects/' + (project || '~') + '/topics?' + new URLSearchParams({ limit: 32, ...(after && { after }) }), s)
+    },
+    async dream({ action = 'start', project, key, mode, id, approved, offset = 0, version }, s) {
+      const post = (url, body) => request(url, s, { method: 'POST', body, timeout: 30000 })
+      if (action === 'start') {
+        if ((project !== undefined && project !== '' && !validId(project)) ||
+            (key !== undefined && (project === undefined || !validId(key)))) throw new Error('Invalid Dream scope.')
+        return post('/dream', { project, key, mode })
+      }
+      if (action === 'list') return { items: await request('/dream', s) }
+      if (action === 'archives' && Number.isSafeInteger(offset) && offset >= 0)
+        return { items: await request('/archives?offset=' + offset, s) }
+      if (action === 'restore') return post('/restore', { project, key, version })
+      if (!/^[a-f0-9]{32}$/.test(id)) throw new Error('Invalid Dream job ID.')
+      const url = '/dream/' + id
+      if (action === 'get') return request(url, s)
+      if (action === 'cancel') return post(url + '/cancel', {})
+      if (action === 'publish' && Array.isArray(approved) && approved.every(i => Number.isSafeInteger(i) && i >= 0))
+        return post(url + '/publish', { approved })
+      throw new Error('Invalid Dream request.')
+    },
     topic: (a, s) => request(path(a, 'topics') + (a.after ? '?after=' + encodeURIComponent(a.after) : ''), s),
     read: (a, s) => request(path(a), s),
     put: (a, s) => request(path(a), s, {

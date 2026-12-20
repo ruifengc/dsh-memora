@@ -26,7 +26,7 @@ for (const mode of ['dsh', 'independent']) {
     const port = await listen(probe)
     await new Promise(resolve => probe.close(resolve))
     const api = connect({ url: 'http://127.0.0.1:' + port })
-    const response = JSON.stringify({ action: 'create', project: '', title: 'Time', text: 'Prefer UTC.' })
+    let response = JSON.stringify({ action: 'create', project: '', title: 'Time', text: 'Prefer UTC.' })
     let model, auth
     const provider = createServer(async (req, res) => {
       let raw = ''
@@ -55,6 +55,24 @@ for (const mode of ['dsh', 'independent']) {
     assert.equal(result.action, 'created')
     assert.equal(model, mode === 'dsh' ? 'small' : 'standalone')
     assert.equal(auth, mode === 'dsh' ? undefined : 'Bearer fixture')
+    assert.deepEqual((await api.topics({ project: '' })).items, [])
+    response = JSON.stringify({ changes: [{ action: 'archive', reason: 'Temporary fixture', key: result.memory.key }] })
+    const job = await api.dream({})
+    assert.equal(job.total, 1)
+    let preview
+    for (let i = 0; i < 60; i++) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+      preview = await api.dream({ action: 'get', id: job.id })
+      if (preview.state !== 'running') break
+    }
+    assert.equal(preview.state, 'ready')
+    assert.equal(preview.changes[0].before.text, 'Prefer UTC.')
+    assert.equal((await api.dream({ action: 'archives' })).items.length, 0)
+    await api.dream({ action: 'publish', id: job.id, approved: [0] })
+    const [old] = (await api.dream({ action: 'archives' })).items
+    assert.equal(old.key, result.memory.key)
+    await api.dream({ action: 'restore', project: '', key: old.key, version: old.version })
+    assert.equal((await api.read({ project: '', key: old.key })).text, 'Prefer UTC.')
   })
 }
 

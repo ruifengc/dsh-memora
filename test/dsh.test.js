@@ -57,7 +57,7 @@ test('DSH headless writes and recalls across processes with a scripted provider'
       DSH_HOME: home, FIXTURE_KEY: 'fixture', MEMORA_URL: url }
   })
   await run('Save exports timezone')
-  assert.equal(requests[0].tools.filter(tool => tool.function.name.startsWith('memora_')).length, 8)
+  assert.equal(requests[0].tools.filter(tool => tool.function.name.startsWith('memora_')).length, 10)
   const api = connect({ url })
   assert.equal(requests[0].model, 'demo')
   assert.ok(requests.some(r => r.model === 'organizer' && JSON.stringify(r.messages).includes(marker)))
