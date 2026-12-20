@@ -16,6 +16,29 @@ function excerpt(text) {
 const capture = 'Save confirmed preferences and decisions with memora_remember when available. Skip secrets, duplicates and user exclusions.'
 const manual = 'Only write memories on explicit request.'
 
+function fingerprint(hit) {
+  return createHash('sha256').update(JSON.stringify(hit)).digest('hex')
+}
+
+// Earlier plugin builds only saved the scope and snapshot inside the rendered text.
+function readLegacy(message, project, state) {
+  const text = message.content?.[0]?.text
+  if (!text?.startsWith('Shared Memora context.')) return
+  const lines = text.split('\n')
+  if (!lines[1]?.endsWith('Project hint: ' + (project || 'unknown'))) return
+  let data
+  try { data = JSON.parse(lines.at(-1)) } catch { return }
+  if (typeof data?.overview !== 'string' || !data.overview) return
+  state.startup = true
+  if (lines[3]?.startsWith('Before finishing,')) state.automatic = true
+  if (lines[3]?.startsWith('Only write memories')) state.automatic = false
+  if (Array.isArray(data.hits)) {
+    for (const hit of data.hits) {
+      if (hit?.key) state.notes.set(JSON.stringify([hit.project || '', hit.key]), fingerprint(hit))
+    }
+  }
+}
+
 // Only count admitted messages still visible to the model. Source metadata survives
 // session resume but is not part of the model-facing text.
 function visibleMemory(session, project) {
@@ -24,7 +47,9 @@ function visibleMemory(session, project) {
     const event = session.eventAt(seq)
     if (event?.type !== 'user/message') continue
     const source = event.data.source
-    if (source.kind !== 'memora' || source.scope !== project) continue
+    if (source.kind !== 'memora') continue
+    if (source.scope === undefined) readLegacy(event.data, project, state)
+    if (source.scope !== project) continue
     if (source.startup) state.startup = true
     if (typeof source.automatic === 'boolean') state.automatic = source.automatic
     for (const [id, version] of source.notes ?? []) state.notes.set(id, version)
@@ -42,7 +67,7 @@ async function identify(api, item, signal) {
     catch { /* Fall back to the displayed excerpt within the same time budget. */ }
   }
   const hit = { project, key, title, excerpt: excerpt.slice(0, 400) }
-  version ||= createHash('sha256').update(JSON.stringify(hit)).digest('hex')
+  version ||= fingerprint(hit)
   return { id, version, hit }
 }
 
