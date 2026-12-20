@@ -22,7 +22,7 @@ dsh plugin --profile web add github:ruifengc/dsh-memora
 
 ## 记忆整理 · Dream
 
-**升级前先备份 Memora 数据库。** 插件 0.5.0 自动下载的 [Memora 运行文件](https://github.com/ruifengc/memora/releases/tag/runtime-9616423) 首次打开旧库时会迁移到 schema 5，旧程序无法直接打开升级后的库。插件会继续复用已有服务、MEMORA_BIN 或 PATH 中的程序。使用这些方式时，请同步升级对应的 Memora，否则整理接口可能返回 404。
+**升级前先备份 Memora 数据库。** 插件 0.5.0 起自动下载的 [Memora 运行文件](https://github.com/ruifengc/memora/releases/tag/runtime-9616423) 首次打开旧库时会迁移到 schema 5，旧程序无法直接打开升级后的库。插件会继续复用已有服务、MEMORA_BIN 或 PATH 中的程序。使用这些方式时，请同步升级对应的 Memora，否则整理接口可能返回 404。
 
 打开插件设置中的「记忆整理 · Dream」。默认整理个人及所有项目，包括未分类的记忆。也可以指定项目或个人，再读取主题列表缩小范围。增量模式检查新增、变化、关联更新和到期的记忆。深度模式重新检查整个选定范围，可能产生更多模型费用。Dream 始终使用 Memora 服务端模型，即使新记忆使用 local_draft。
 

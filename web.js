@@ -28,6 +28,7 @@ window.__ModuleLoader__.load({ id: 'dsh-memora', factory: require => {
     const [scope, setScope] = useState('all')
     const [name, setName] = useState('')
     const [key, setKey] = useState('')
+    const [projects, setProjects] = useState(null)
     const [topics, setTopics] = useState([])
     const [deep, setDeep] = useState(false)
     const [job, show] = useState(null)
@@ -54,6 +55,22 @@ window.__ModuleLoader__.load({ id: 'dsh-memora', factory: require => {
     }
     const open = data => { show(data); select([]) }
     const loadJob = id => run(async () => open(await request({ action: 'get', id })))
+    const readProjects = async () => {
+      let after
+      const items = []
+      do {
+        const page = await request({ action: 'projects', after })
+        items.push(...(page.projects || []).map(p => p.key))
+        after = page.next
+      } while (after)
+      return items
+    }
+    useEffect(() => {
+      let live = true
+      readProjects().then(items => { if (live) setProjects(items) },
+        err => { if (live) { setProjects([]); report(err.message) } })
+      return () => { live = false }
+    }, [])
     useEffect(() => {
       if (busy || error || job?.state !== 'running') return
       const timer = setTimeout(() => loadJob(job.id), 2200)
@@ -96,8 +113,14 @@ window.__ModuleLoader__.load({ id: 'dsh-memora', factory: require => {
         setScope(e.target.value); setKey(''); setTopics([])
       } }, ...[['all', '全部记忆（含个人和所有项目）'], ['personal', '仅个人记忆'], ['project', '指定项目']].map(([value, title]) =>
         h('option', { key: value, value }, title))),
-      scope === 'project' && h('input', { style: control, placeholder: '项目 ID', value: name,
-        onChange: e => { setName(e.target.value); setKey(''); setTopics([]) } }),
+      scope === 'project' && (projects === null ? h('span', { style: note }, '正在读取项目列表…')
+        : h('div', { style: { display: 'flex', gap: 8, alignItems: 'center' } },
+          h('select', { style: control, 'aria-label': '项目', value: name, onChange: e => {
+            setName(e.target.value); setKey(''); setTopics([])
+          } },
+          h('option', { value: '' }, projects.length ? '选择项目' : '暂无可用项目'),
+          projects.map(item => h('option', { key: item, value: item }, item))),
+          btn('刷新项目', () => run(async () => { setProjects(null); setProjects(await readProjects()) })))),
       scope !== 'all' && btn('读取主题列表', loadTopics, invalid),
       topics.length > 0 && h('select', { style: control, 'aria-label': '主题', value: key, onChange: e => setKey(e.target.value) },
         h('option', { value: '' }, '全部主题及未分类记忆'),

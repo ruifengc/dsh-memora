@@ -78,8 +78,9 @@ export function apply(ctx, config = Config({})) {
           }
           const args = JSON.parse(body)
           if (!args?.action) return res.writeHead(400).end()
-          const method = args.action === 'topics' ? 'topics' : 'dream'
-          const value = await api[method](args, AbortSignal.timeout(32000))
+          const method = args.action === 'topics' ? 'topics' : args.action === 'projects' ? 'context' : 'dream'
+          const input = args.action === 'projects' ? { after: args.after } : args
+          const value = await api[method](input, AbortSignal.timeout(32000))
           res.writeHead(200).end(JSON.stringify(value))
         } catch (error) {
           const status = Number(/^Memora HTTP (\d{3})/.exec(error.message)?.[1]) || 400
@@ -130,7 +131,10 @@ export function apply(ctx, config = Config({})) {
           if (action !== 'get' || !changes || result.state === 'running') return status
           return { ...status, count: changes.length, changes: changes.slice(offset, offset + 4).map((c, i) => ({
             index: offset + i, action: c.action, reason: c.reason, project: c.before.project || '', key: c.key,
-            before: c.before.text, text: c.text, target: c.target, evidence: c.evidence?.text
+            before: c.before.text,
+            ...(c.text === undefined ? {} : { text: c.text }),
+            ...(c.target === undefined ? {} : { target: c.target }),
+            ...(c.evidence?.text === undefined ? {} : { evidence: c.evidence.text })
           })) }
         }
         const input = operation === 'remember' ? observation(args, exec) : args

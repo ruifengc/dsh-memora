@@ -113,14 +113,48 @@ test('Dream tool previews one page and forwards only explicit approval indices',
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
     if (opts.body) sent.push(JSON.parse(opts.body))
     return Response.json({ state: 'ready', changes: Array.from({ length: 6 }, (_, i) => ({
-      key: 'note' + i, before: { text: 'example' }, reason: 'duplicate', action: 'archive'
+      key: 'note' + i, before: { text: 'example' }, reason: 'duplicate',
+      action: i === 4 ? 'rewrite' : 'archive',
+      ...(i === 4 ? { text: 'revised', target: 'keep', evidence: { text: 'source' } } : {})
     })) })
   })
   const call = args => tools.memora_dream.execute({ id, ...args }, {})
   const page = await call({ action: 'get', offset: 4 })
   assert.deepEqual(page.changes.map(c => c.index), [4, 5])
+  assert.deepEqual(page.changes[0], { index: 4, action: 'rewrite', reason: 'duplicate', project: '',
+    key: 'note4', before: 'example', text: 'revised', target: 'keep', evidence: 'source' })
+  assert.deepEqual(page.changes[1], { index: 5, action: 'archive', reason: 'duplicate', project: '',
+    key: 'note5', before: 'example' })
+  assert.deepEqual(JSON.parse(JSON.stringify(page)), page)
   await assert.rejects(call({ action: 'publish' }))
   await assert.rejects(call({ action: 'publish', approved: '[-1]' }))
   await call({ action: 'publish', approved: '[4]' })
   assert.deepEqual(sent, [{ approved: [4] }])
+})
+
+test('Dream Web endpoint lists projects for the project picker', async t => {
+  process.env.MEMORA_URL = 'http://127.0.0.1:8787'
+  let route
+  apply({
+    effect() {}, on() {}, tools: { register() {} },
+    inject(_, register) {
+      register({ effect: run => run(), webServer: { register(value) {
+        if (value.path === '/memora/dream') route = value
+      } } })
+    }
+  })
+  const urls = []
+  t.mock.method(globalThis, 'fetch', async url => {
+    urls.push(String(url))
+    return Response.json({ projects: [{ key: 'alpha' }, { key: 'beta' }], project_count: 2 })
+  })
+  const body = JSON.stringify({ action: 'projects' })
+  const req = { method: 'POST', headers: { 'x-memora': 'dream' }, setEncoding() {},
+    async *[Symbol.asyncIterator]() { yield body } }
+  const res = { setHeader() {}, writeHead(code) { this.code = code; return this },
+    end(data) { this.data = JSON.parse(data) } }
+  await route.handler(req, res, { principal: { kind: 'owner' } })
+  assert.equal(res.code, 200)
+  assert.deepEqual(res.data.projects.map(project => project.key), ['alpha', 'beta'])
+  assert.ok(urls.some(url => url.includes('/v1/context')))
 })
