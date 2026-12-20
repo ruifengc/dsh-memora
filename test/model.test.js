@@ -6,6 +6,7 @@ const defaults = { agentDefaultModel: { currentSelection: () => ({ provider: 'p'
 test('reuse a configured service before selecting DSH, allow explicit overrides', () => {
   assert.equal(route(defaults, Config({}), true).kind, 'service')
   assert.equal(route(defaults, Config({}), false).model, 'chat')
+  assert.equal(route(defaults, Config({ selection: '["p","old"]' }), false).model, 'chat')
   assert.equal(route(defaults, Config({ mode: 'dsh', selection: '["p","small"]' }), true).model, 'small')
   assert.equal(route(defaults, Config({ mode: 'independent', endpoint: 'https://example.org/v1', model: 'x' })).kind, 'independent')
   assert.throws(() => route(defaults, Config({ mode: 'independent', endpoint: 'http://example.org', model: 'x' })))

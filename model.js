@@ -29,8 +29,9 @@ export function route(ctx, config, configured) {
     }
     return { kind: 'independent', endpoint: endpoint.replace(/\/+$/, ''), model }
   }
-  const [provider, id] = selection ? JSON.parse(selection) : []
-  const chosen = selection ? { provider, model: id } : ctx.agentDefaultModel?.currentSelection()
+  const pinned = mode === 'dsh' && selection
+  const [provider, id] = pinned ? JSON.parse(selection) : []
+  const chosen = pinned ? { provider, model: id } : ctx.agentDefaultModel?.currentSelection()
   if (!chosen?.provider || !chosen.model) throw new Error('Select a DSH memory model.')
   return { kind: 'dsh', provider: chosen.provider, model: chosen.model }
 }
