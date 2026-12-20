@@ -18,6 +18,129 @@ window.__ModuleLoader__.load({ id: 'dsh-memora', factory: require => {
   }
   const modes = { dsh: 'DSH 模型', independent: '独立模型' }
 
+  const phases = { running: '整理中', ready: '待确认', published: '已完成', failed: '整理失败，请检查服务模型并重试', cancelled: '已取消' }
+  const labels = { archive: '归档', rewrite: '改写', supersede: '由其他记忆替代' }
+  const scopeName = value => value === undefined ? '全部记忆' : value || '个人记忆'
+  const describe = job => scopeName(job.project) + (job.key ? ' / ' + job.key : '') + ' · ' +
+    (job.mode === 'deep' ? '深度' : '增量') + ' · ' + phases[job.state]
+
+  function Dream({ status }) {
+    const [scope, setScope] = useState('all')
+    const [name, setName] = useState('')
+    const [key, setKey] = useState('')
+    const [topics, setTopics] = useState([])
+    const [deep, setDeep] = useState(false)
+    const [job, show] = useState(null)
+    const [selected, select] = useState([])
+    const [history, list] = useState([])
+    const [archive, display] = useState(null)
+    const [busy, pending] = useState(false)
+    const [error, report] = useState('')
+    const project = scope === 'all' ? undefined : scope === 'personal' ? '' : name.trim()
+    const invalid = scope === 'project' && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(project)
+    const request = async args => {
+      const res = await fetch('/memora/dream', { method: 'POST', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json', 'X-Memora': 'dream' }, body: JSON.stringify(args) })
+      if (!res.ok) throw Error(({ 404: '未找到记录或接口，请确认 Memora 已升级。',
+        412: '已有任务运行、证据已更新或所选修改互相冲突。请查看最近任务，必要时重新整理。',
+        503: '请先为 Memora 服务配置模型。', 403: '仅限 DSH 所有者操作。' })[res.status] || '请检查服务连接和整理范围。')
+      return res.json()
+    }
+    const run = async fn => {
+      pending(true)
+      report('')
+      try { await fn() } catch (err) { report(err.message) }
+      finally { pending(false) }
+    }
+    const open = data => { show(data); select([]) }
+    const loadJob = id => run(async () => open(await request({ action: 'get', id })))
+    useEffect(() => {
+      if (busy || error || job?.state !== 'running') return
+      const timer = setTimeout(() => loadJob(job.id), 2200)
+      return () => clearTimeout(timer)
+    }, [job, busy, error])
+    const btn = (text, onClick, disabled, primary) => h('button', { type: 'button', onClick, disabled: busy || disabled,
+      style: { ...button, ...(primary && { color: 'white', background: dark }), opacity: busy || disabled ? 0.55 : 1 } }, text)
+    const actions = (...children) => h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } }, ...children)
+    const loadTopics = () => run(async () => {
+      let after
+      const items = []
+      do {
+        const page = await request({ action: 'topics', project, after })
+        items.push(...page.items)
+        after = page.next
+      } while (after)
+      setKey('')
+      setTopics(items)
+      if (!items.length) report('该范围暂无主题，仍可按整个范围整理。')
+    })
+    const archives = offset => run(async () => display({ offset, ...await request({ action: 'archives', offset }) }))
+    const start = () => run(async () => {
+      list([])
+      open(await request({ action: 'start', mode: deep ? 'deep' : 'incremental', project, key: key || undefined }))
+    })
+    const publish = () => {
+      if (!window.confirm('确认发布 ' + selected.length + ' 项修改，并记录其余无建议的记忆已复查？')) return
+      run(async () => {
+        open(await request({ action: 'publish', id: job.id, approved: selected }))
+        display(null)
+        list([])
+      })
+    }
+    const block = { ...row, padding: 12, border: control.border, borderRadius: 10, overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }
+    return h('section', { style: { ...row, gap: 12, borderTop: control.border, paddingTop: 18 } },
+      h('strong', null, '记忆整理 · Dream'),
+      h('div', { style: note }, '由 Memora 服务的模型审查记忆。默认只检查新增、变化或到期的内容。发布前可逐条确认。'),
+      !status.llm_configured && h('span', { style: note }, '当前服务未配置模型，暂时只能查看历史和管理归档。'),
+      h('select', { style: control, 'aria-label': '整理范围', value: scope, onChange: e => {
+        setScope(e.target.value); setKey(''); setTopics([])
+      } }, ...[['all', '全部记忆（含个人和所有项目）'], ['personal', '仅个人记忆'], ['project', '指定项目']].map(([value, title]) =>
+        h('option', { key: value, value }, title))),
+      scope === 'project' && h('input', { style: control, placeholder: '项目 ID', value: name,
+        onChange: e => { setName(e.target.value); setKey(''); setTopics([]) } }),
+      scope !== 'all' && btn('读取主题列表', loadTopics, invalid),
+      topics.length > 0 && h('select', { style: control, 'aria-label': '主题', value: key, onChange: e => setKey(e.target.value) },
+        h('option', { value: '' }, '全部主题及未分类记忆'),
+        topics.map(t => h('option', { key: t.key, value: t.key }, t.title + ' · ' + t.key))),
+      h('label', null, h('input', { type: 'checkbox', checked: deep, onChange: e => setDeep(e.target.checked) }), ' 深度整理（重新审查全部所选记忆，消耗更多 token）'),
+      actions(btn('开始整理', start, !status.llm_configured || invalid || job?.state === 'running', true),
+        btn('最近任务', () => run(async () => { const { items } = await request({ action: 'list' }); list(items); if (!items.length) report('暂无整理任务。') })),
+        btn('查看归档', () => archives(0))),
+      error && h('span', { role: 'alert', style: note }, error),
+      history.map(item => h('button', { key: item.id, type: 'button', disabled: busy, style: button,
+        onClick: () => loadJob(item.id) }, new Date(item.created).toLocaleString() + ' · ' + describe(item))),
+      job && h('div', { style: row },
+        h('strong', { role: 'status' }, describe(job) + ' · ' + job.done + ' / ' + job.total),
+        job.state === 'running' && h('progress', { max: job.total, value: job.done, style: { width: '100%', accentColor: dark } }),
+        !job.total && h('span', { style: note }, '没有需要复查的记忆。'),
+        job.state === 'ready' && !job.changes.length && h('span', null, '没有修改建议，可确认完成本次复查。'),
+        ['ready', 'published'].includes(job.state) && job.changes.map((c, i) => h('div', { key: i, style: block },
+          h('label', null, h('input', { type: 'checkbox', disabled: job.state !== 'ready',
+            checked: (job.state === 'ready' ? selected : job.approved || []).includes(i),
+            onChange: e => select(e.target.checked ? [...selected, i] : selected.filter(n => n !== i)) }),
+          ' ' + labels[c.action] + ' · ' + (c.before.project || '个人') + ' / ' + c.key),
+          h('span', { style: note }, c.reason), h('div', null, '原文　' + c.before.text),
+          c.text && h('div', null, '建议　' + c.text),
+          c.evidence && h('div', null, '依据　' + c.target + ' · ' + c.evidence.text))),
+        actions(job.state === 'ready' && btn(selected.length ? '确认发布所选项（' + selected.length + '）' : job.changes.length ? '跳过所有建议并完成复查' : '确认完成复查',
+          publish, false, true),
+        job.state === 'running' && error && btn('刷新进度', () => loadJob(job.id)),
+        ['running', 'ready'].includes(job.state) && btn('取消整理', () => run(async () => {
+          await request({ action: 'cancel', id: job.id }); open({ ...job, state: 'cancelled' }); list([])
+        })))),
+      archive && h('div', { style: row }, h('strong', null, '已归档记忆'),
+        !archive.items.length && h('span', { style: note }, '本页暂无归档。'),
+        archive.items.map(m => h('div', { key: m.version, style: block },
+          h('strong', null, (m.project || '个人') + ' / ' + m.key), m.text,
+          btn('恢复记忆', () => run(async () => {
+            await request({ action: 'restore', project: m.project || '', key: m.key, version: m.version })
+            display({ offset: archive.offset, ...await request({ action: 'archives', offset: archive.offset }) })
+          })))),
+        actions(archive.offset > 0 && btn('上一页', () => archives(archive.offset - 30)),
+          archive.items.length === 30 && btn('下一页', () => archives(archive.offset + 30)), btn('关闭归档', () => display(null)))))
+  }
+
+
   function apply(ctx) {
     const form = ctx.configForms.get('memora')
     function Editor() {
@@ -127,7 +250,8 @@ window.__ModuleLoader__.load({ id: 'dsh-memora', factory: require => {
         h('div', { style: { display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' } },
           h('button', { style: { ...button, color: '#fff', background: dark }, disabled: busy || !state.writable,
             onClick: save }, busy ? '保存中…' : '保存设置'),
-          h('span', { role: 'status', style: note }, notice)))
+          h('span', { role: 'status', style: note }, notice)),
+        status && !status.offline && h(Dream, { status }))
     }
     ctx.effect(() => ctx.configForms.whileServed(['memora'], () =>
       ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({

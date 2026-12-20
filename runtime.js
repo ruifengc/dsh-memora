@@ -5,14 +5,14 @@ import { Agent, get } from 'node:https'
 import { homedir } from 'node:os'
 import { delimiter, isAbsolute, join } from 'node:path'
 
-const release = 'runtime-5c6bb5a'
+const release = 'runtime-9616423'
 const checksums = {
-  'memora-darwin-amd64': '23fb4f7ff4ef4483784dff5ebd31e40c8f21287086a6769f859bfbc8d16a9884',
-  'memora-darwin-arm64': '353c3be7bda50421963f9c218d1b129c0684a4f32699f28bac5de4f4444c63b8',
-  'memora-linux-amd64': '8c0bd8135ff4e8550ab2290af746a69fb9960711a4d6d74c5389994a6881b2a6',
-  'memora-linux-arm64': 'f418c487c4270e1b1d0e3d515f8ac069d6f4e4cb7157c512b660cac95aa38a69',
-  'memora-windows-amd64.exe': '9cea1a389794d777bfe3e29207c1011b49e9389a4fe7f12e002641960223f7fc',
-  'memora-windows-arm64.exe': '7bb3184b117da467656fac7216e61249b9bb38976e5b541269dca04c8d530336',
+  'memora-darwin-amd64': 'a599e18955f4334490a88bc75ffb138e431df1e0bc63daec69f2d9cdbcd7efb9',
+  'memora-darwin-arm64': 'efbb801ccfa90530f711e18ad4a6a0c73f6630edf8e7133be334e1399930ceb5',
+  'memora-linux-amd64': '74f61f4c5b161c31a544c33c1fbafbf647e0a58f4e49e7d3e33e9e1d7170607b',
+  'memora-linux-arm64': 'bb29d3171ecf53e62bf2f707e08766a0d8fdad31e6e70f34a5e32319b828b5e1',
+  'memora-windows-amd64.exe': '885caf7b34878e07fbef9290e33f2b41ddd5524478b4f1661e057d738819ef27',
+  'memora-windows-arm64.exe': '98b373b44aa2479b150e314f7baa6670562e5768c0df5656ee4252f22f24f790',
 }
 
 export function assetName(platform, arch) {

@@ -82,3 +82,45 @@ test('Web status reports the loaded plugin version even when Memora is offline',
   await route.handler({ method: 'GET' }, res)
   assert.equal(res.code, 403)
 })
+
+test('Dream Web endpoint rejects non-owners and cross-site requests before reading data', async () => {
+  let route
+  apply({
+    effect() {}, on() {}, tools: { register() {} },
+    inject(_, register) {
+      register({ effect: run => run(), webServer: { register(value) {
+        if (value.path === '/memora/dream') route = value
+      } } })
+    }
+  })
+  const res = { writeHead(code) { this.code = code; return this }, end() {} }
+  const owner = { principal: { kind: 'owner' } }
+  const req = { method: 'POST', headers: { 'x-memora': 'dream' } }
+  await route.handler(req, res, { principal: { kind: 'guest' } })
+  assert.equal(res.code, 403)
+  await route.handler({ ...req, headers: {} }, res, owner)
+  assert.equal(res.code, 403)
+  req.headers['sec-fetch-site'] = 'cross-site'
+  await route.handler(req, res, owner)
+  assert.equal(res.code, 403)
+})
+
+test('Dream tool previews one page and forwards only explicit approval indices', async t => {
+  process.env.MEMORA_URL = 'http://127.0.0.1:8787'
+  const { tools } = install()
+  const id = 'a'.repeat(32)
+  const sent = []
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    if (opts.body) sent.push(JSON.parse(opts.body))
+    return Response.json({ state: 'ready', changes: Array.from({ length: 6 }, (_, i) => ({
+      key: 'note' + i, before: { text: 'example' }, reason: 'duplicate', action: 'archive'
+    })) })
+  })
+  const call = args => tools.memora_dream.execute({ id, ...args }, {})
+  const page = await call({ action: 'get', offset: 4 })
+  assert.deepEqual(page.changes.map(c => c.index), [4, 5])
+  await assert.rejects(call({ action: 'publish' }))
+  await assert.rejects(call({ action: 'publish', approved: '[-1]' }))
+  await call({ action: 'publish', approved: '[4]' })
+  assert.deepEqual(sent, [{ approved: [4] }])
+})

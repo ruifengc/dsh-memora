@@ -5,3 +5,5 @@ Start with the defaults. The plugin connects to a local Memora service if availa
 - **Automatic saving** — Let DSH save lasting preferences and confirmed decisions. You can still request a save when this is off.
 
 Test connection checks the Memora service without calling a model. Memories may reach the selected model. Keep credentials out of saved notes.
+
+**Dream** uses the Memora service model. Review changed and due notes across all scopes or narrow the review to a project or topic. Preview and approve individual changes, then restore archived notes if needed. Back up the database before upgrading and update any separately managed service.
