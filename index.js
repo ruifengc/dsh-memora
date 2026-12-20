@@ -1,0 +1,62 @@
+import { defineTool } from '@deepseek-ai/dsh-tools'
+import { createHash } from 'node:crypto'
+import { connect } from './client.js'
+
+export const name = 'dsh-memora'
+export const inject = ['tools']
+
+const string = (description, required = false) => ({ type: 'string', description, ...(required && { required }) })
+const project = string('Shared project ID, "" for personal. Omit for all scopes or automatic routing.')
+const ref = {
+  project: { ...project, required: true, description: 'Shared project ID or "" for personal.' },
+  key: string('Stable ASCII identifier from Memora.', true)
+}
+const etag = string('Exact quoted etag from memora_read. On 412 read again and reconcile.')
+const source = string('Short provenance label without private paths. Defaults to dsh.')
+const text = string('One durable, verified fact or decision. Never store credentials or raw chats.', true)
+
+const tools = {
+  status: ['Check Memora availability and llm_configured before choosing remember or put.', {}],
+  context: ['Get shared startup Markdown and topic routes. Omit project for directory.', {
+    project, after: string('Project cursor from the next URL, without the URL prefix.')
+  }],
+  query: ['Search all shared notes by default. Omit query to browse recent notes.', {
+    query: string('Sentence or keywords, maximum 512 UTF-8 bytes.'), project,
+    limit: { type: 'integer', description: '1 to 50' }
+  }],
+  topic: ['Read topic synthesis and member links.', { ...ref, after: string('Previous next cursor.') }],
+  read: ['Read current note and etag before relying on or editing a search hit.', ref],
+  remember: ['Integrate a distilled observation via the shared model. Inspect action for skip or keep.', {
+    text, project, source, occurred_at: string('Known source date or RFC3339 timestamp.'),
+    id: string('Optional stable globally unique event ID for repeat imports. Never reuse for changed input.')
+  }],
+  put: ['Create without etag or fully replace with etag. Replacement clears direct original. Check for duplicates first.', {
+    ...ref, title: string('Concise title', true), text, source, etag
+  }],
+  delete: ['Only on explicit user request. Permanently removes history and observations too.', {
+    ...ref, etag: { ...etag, required: true }
+  }]
+}
+
+function observation({ text, project, source = 'dsh', occurred_at, id }, exec) {
+  const session = exec.agent?.session.id
+  const body = { agent: 'dsh', session, text, project, source, occurred_at }
+  return { ...body, id: id ?? 'dsh-' + createHash('sha256').update(JSON.stringify(body)).digest('hex') }
+}
+
+export function apply(ctx) {
+  const api = connect({ url: process.env.MEMORA_URL, token: process.env.MEMORA_TOKEN })
+  for (const [operation, [description, parameters]] of Object.entries(tools)) {
+    ctx.tools.register(defineTool({
+      name: 'memora_' + operation, host: 'independent', description, parameters,
+      output: {
+        schema: { type: 'object', additionalProperties: true, properties: {} },
+        render: (_, result) => [{ type: 'text', text: JSON.stringify(result) }]
+      },
+      async execute(args, exec) {
+        const input = operation === 'remember' ? observation(args, exec) : args
+        return api[operation](input, exec.signal)
+      }
+    }))
+  }
+}
