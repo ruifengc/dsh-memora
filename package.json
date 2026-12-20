@@ -1,6 +1,6 @@
 {
   "name": "dsh-memora",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "main": "index.js",
@@ -12,20 +12,21 @@
     "service.js",
     "model.js",
     "web.js",
-    "cordis.patch.yml"
+    "cordis.patch.yml",
+    "runtime.js"
   ],
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
-    "dsh": "0.3.0-rc.4"
+    "dsh": "^0.3.0-rc.4"
   },
   "scripts": {
     "test": "node --test",
     "integration": "node integration.js"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-llm": "0.3.0-rc.4",
-    "@deepseek-ai/dsh-tools": "0.3.0-rc.4",
-    "@deepseek-ai/dsh-credentials": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-llm": "^0.3.0-rc.4",
+    "@deepseek-ai/dsh-tools": "^0.3.0-rc.4",
+    "@deepseek-ai/dsh-credentials": "^0.3.0-rc.4",
     "@deepseek-ai/schemastery": "~3.20.1"
   },
   "devDependencies": {

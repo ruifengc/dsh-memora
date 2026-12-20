@@ -3,6 +3,7 @@ import { createConnection } from 'node:net'
 import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import { createHash } from 'node:crypto'
+import { executable } from './runtime.js'
 import { connect } from './client.js'
 import { bridge, generate, route, independentKey, keyRef } from './model.js'
 import { sensitive } from './policy.js'
@@ -21,8 +22,12 @@ async function refused(port) {
 }
 
 // Never start another process against an existing listener, even if authentication failed.
-export async function launch(ctx, config, api, env, port = 8787) {
+export async function launch(ctx, config, api, env, port = 8787, options = {}) {
   if (env.MEMORA_URL || env.MEMORA_AUTOSTART === '0' || !await refused(port)) return
+  const binary = await executable(env, options)
+  options.signal?.throwIfAborted()
+  options.progress?.('starting')
+  if (!await refused(port)) return
   const childEnv = {}
   for (const k of ['PATH', 'HOME', 'USERPROFILE', 'APPDATA', 'XDG_CONFIG_HOME', 'SYSTEMROOT',
     'MEMORA_TOKEN', 'MEMORA_LLM_MODEL', 'MEMORA_LLM_BASE_URL', 'MEMORA_LLM_PROVIDER', 'MEMORA_LLM_API_KEY']) {
@@ -41,7 +46,7 @@ export async function launch(ctx, config, api, env, port = 8787) {
   }
   const args = ['-listen', '127.0.0.1:' + port]
   if (env.MEMORA_DB) args.push('-db', env.MEMORA_DB)
-  const child = spawn(env.MEMORA_BIN || 'memora', args, { env: childEnv, stdio: 'ignore' })
+  const child = spawn(binary, args, { env: childEnv, stdio: 'ignore' })
   let failed = false
   const stop = () => { proxy?.close(); if (!failed) child.kill() }
   const exited = () => {
@@ -96,6 +101,9 @@ async function draft(ctx, api, target, input, signal) {
 
 export function memoryService(ctx, config, env = process.env) {
   const api = connect({ url: env.MEMORA_URL, token: env.MEMORA_TOKEN })
+  const stop = new AbortController()
+  let phase
+  const progress = value => { phase = value }
   let owned, closed = false
   let queue = Promise.resolve()
   function refresh() {
@@ -110,8 +118,14 @@ export function memoryService(ctx, config, env = process.env) {
           await done
         }
       }
-      if (!closed) owned = await launch(ctx, config, api, env)
-    }).catch(() => ctx.logger.warn('Cannot start Memora. Check executable and configuration.'))
+      if (!closed) owned = await launch(ctx, config, api, env, 8787, { signal: stop.signal, progress })
+      phase = undefined
+    }).catch(error => {
+      if (closed) return
+      phase = ['integrity', 'unsupported', 'missing'].includes(error.message)
+        ? error.message : phase === 'downloading' ? 'download' : 'startup'
+      ctx.logger.warn('Memora startup failed (%s). Check the plugin settings or MEMORA_BIN.', phase)
+    })
     return queue
   }
   ctx.on('loader/volatile-update', () => {
@@ -129,12 +143,23 @@ export function memoryService(ctx, config, env = process.env) {
   })
   ctx.effect(() => async () => {
     closed = true
+    stop.abort()
     await queue
     owned?.stop()
   })
   refresh()
+  // A cold download must not extend the recall hook's time budget.
+  async function ready(signal) {
+    if (!signal) return queue
+    signal.throwIfAborted()
+    const cancel = Promise.withResolvers()
+    const abort = () => cancel.reject(signal.reason)
+    signal.addEventListener('abort', abort, { once: true })
+    try { await Promise.race([queue, cancel.promise]) }
+    finally { signal.removeEventListener('abort', abort) }
+  }
   async function status(_, signal) {
-    await queue
+    await ready(signal)
     if (owned && (owned.child.exitCode !== null || owned.child.signalCode !== null)) owned = undefined
     const state = await api.status({}, signal)
     if (state.service !== 'memora') throw new Error('Unexpected memory service.')
@@ -148,8 +173,9 @@ export function memoryService(ctx, config, env = process.env) {
   }
   return {
     ...Object.fromEntries(Object.entries(api).map(([name, fn]) =>
-      [name, async (...args) => { await queue; return fn(...args) }])),
+      [name, async (args, signal) => { await ready(signal); return fn(args, signal) }])),
     status,
+    phase: () => phase,
     async remember(input, signal) {
       const state = await status({}, signal)
       if (!state.local_draft) return api.remember(input, signal)

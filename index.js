@@ -63,7 +63,7 @@ export function apply(ctx, config = Config({})) {
           const state = await api.status({}, AbortSignal.timeout(2500))
           res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(state))
         } catch {
-          res.writeHead(503).end()
+          res.writeHead(503, { 'Content-Type': 'application/json' }).end(JSON.stringify({ phase: api.phase() }))
         }
       }
     }))

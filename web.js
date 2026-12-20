@@ -8,6 +8,14 @@ window.__ModuleLoader__.load({ id: 'dsh-memora', factory: require => {
   const button = { ...control, width: 'auto', cursor: 'pointer' }
   const note = { fontSize: 13, opacity: 0.76, lineHeight: 1.6 }
   const dark = '#146453'
+  const errors = {
+    downloading: '首次启动，正在下载 Memora。完成后会自动连接。',
+    starting: '正在启动本机服务…',
+    download: '下载失败，请检查 GitHub 网络连接或通过 MEMORA_BIN 指定本机文件。',
+    integrity: '文件校验失败，已阻止运行。请检查网络或手动安装。',
+    unsupported: '当前平台暂无预编译文件，请通过 MEMORA_BIN 指定可执行文件。',
+    missing: '自动下载已关闭，请安装 Memora 或设置 MEMORA_BIN。'
+  }
   const modes = { dsh: 'DSH 模型', independent: '独立模型' }
 
   function apply(ctx) {
@@ -24,12 +32,17 @@ window.__ModuleLoader__.load({ id: 'dsh-memora', factory: require => {
         update(null)
         try {
           const res = await fetch('/memora/status', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
-          if (!res.ok) throw Error()
-          update(await res.json())
+          const result = await res.json()
+          update(res.ok ? result : { offline: true, phase: result.phase })
         } catch { update({ offline: true }) }
       }
       const load = () => ctx.remote.models.catalog().then(r => list(r.ok ? r.value : { groups: [] })).catch(() => list({ groups: [] }))
       useEffect(() => { load(); check() }, [])
+      useEffect(() => {
+        if (!['downloading', 'starting'].includes(status?.phase)) return
+        const timer = setTimeout(check, 1500)
+        return () => clearTimeout(timer)
+      }, [status])
       if (!state.value) return h('p', null, '正在读取记忆设置…')
       const data = draft?.data || state.value
       const edit = (name, value) => {
@@ -79,8 +92,8 @@ window.__ModuleLoader__.load({ id: 'dsh-memora', factory: require => {
       return h('section', { style: { ...row, maxWidth: 560, gap: 19, padding: '10px 0', fontSize: 14 } },
         h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' } },
           h('div', { style: row },
-            h('strong', null, !status ? '正在检查 Memora…' : status.offline ? '无法连接 Memora' : 'Memora 已连接'),
-            status && h('span', { style: note }, status.offline ? '请检查服务地址与启动配置。' :
+            h('strong', null, !status ? '正在检查 Memora…' : status.offline ? (['downloading', 'starting'].includes(status.phase) ? '正在准备 Memora' : '无法连接 Memora') : 'Memora 已连接'),
+            status && h('span', { style: note }, status.offline ? errors[status.phase] || '请检查服务地址与启动配置。' :
               (status.memory_mode === 'dsh' ? 'DSH 模型' : '独立模型') + ' · ' +
               (status.memory_model || (status.llm_configured ? '沿用服务配置' : '未配置模型')))),
           h('button', { style: button, onClick: check }, '测试连接')),
