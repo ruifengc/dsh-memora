@@ -11,34 +11,34 @@ export const name = 'dsh-memora'
 export const inject = ['tools', 'llm', 'agentDefaultModel']
 
 const string = (description, required = false) => ({ type: 'string', description, ...(required && { required }) })
-const project = string('Shared project ID, "" for personal. Omit for all scopes or automatic routing.')
+const project = string('Project ID or "" for personal.')
 const ref = {
-  project: { ...project, required: true, description: 'Shared project ID or "" for personal.' },
-  key: string('Stable ASCII identifier from Memora.', true)
+  project: { ...project, required: true },
+  key: string('Stable ASCII key.', true)
 }
-const etag = string('Exact quoted etag from memora_read. On 412 read again and reconcile.')
-const source = string('Short provenance label without private paths. Defaults to dsh.')
-const text = string('One durable, verified fact or decision. Never store credentials or raw chats.', true)
+const etag = string('Quoted etag from memora_read. Reread on 412.')
+const source = string('Source label, default dsh.')
+const text = string('One verified fact. Exclude secrets.', true)
 
 const tools = {
-  status: ['Check Memora availability and organizer_available before choosing remember or put.', {}],
-  context: ['Get shared startup Markdown and topic routes. Omit project for directory.', {
-    project, after: string('Project cursor from the next URL, without the URL prefix.')
+  status: ['Check service and organizer_available.', {}],
+  context: ['Startup summary and topics. Omit project for directory.', {
+    project, after: string('Cursor from next URL.')
   }],
-  query: ['Search all shared notes by default. Omit query to browse recent notes.', {
-    query: string('Sentence or keywords, maximum 512 UTF-8 bytes.'), project,
+  query: ['Search across projects. Omit query for recent notes.', {
+    query: string('Up to 512 UTF-8 bytes.'), project,
     limit: { type: 'integer', description: '1 to 50' }
   }],
   topic: ['Read topic synthesis and member links.', { ...ref, after: string('Previous next cursor.') }],
-  read: ['Read current note and etag before relying on or editing a search hit.', ref],
-  remember: ['Integrate a distilled observation via the shared model. Inspect action for skip or keep.', {
-    text, project, source, occurred_at: string('Known source date or RFC3339 timestamp.'),
-    id: string('Optional stable globally unique event ID for repeat imports. Never reuse for changed input.')
+  read: ['Verify a hit and get its etag.', ref],
+  remember: ['Integrate a fact. Check action. For local_draft specify project and use put for edits.', {
+    text, project, source, occurred_at: string('Date or RFC3339.'),
+    id: string('Unique retry ID per unchanged event.')
   }],
-  put: ['Create without etag or fully replace with etag. Replacement clears direct original. Check for duplicates first.', {
+  put: ['Create, or replace with etag (clears direct original). Check duplicates first.', {
     ...ref, title: string('Concise title', true), text, source, etag
   }],
-  delete: ['Only on explicit user request. Permanently removes history and observations too.', {
+  delete: ['Explicit requests only. Deletes history and observations too.', {
     ...ref, etag: { ...etag, required: true }
   }]
 }
