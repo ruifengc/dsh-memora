@@ -27,4 +27,8 @@ test('native DSH schemas validate calls and retry IDs include session provenance
   assert.equal(sent[0].agent, 'dsh')
   assert.equal(sent[0].session, 'demo')
   assert.equal(sent[0].original, undefined)
+  const replay = { ...args, id: "event-1" }
+  await tools.memora_remember.execute(replay, exec)
+  await tools.memora_remember.execute(replay, { agent: { session: { id: "other" } } })
+  assert.deepEqual(sent[2], sent[3])
 })

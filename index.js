@@ -40,7 +40,8 @@ const tools = {
 }
 
 function observation({ text, project, source = 'dsh', occurred_at, id }, exec) {
-  const session = exec.agent?.session.id
+  // Explicit event IDs must replay with identical payloads across DSH sessions.
+  const session = id === undefined ? exec.agent?.session.id : undefined
   const body = { agent: 'dsh', session, text, project, source, occurred_at }
   return { ...body, id: id ?? 'dsh-' + createHash('sha256').update(JSON.stringify(body)).digest('hex') }
 }

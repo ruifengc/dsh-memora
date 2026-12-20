@@ -1,0 +1,68 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { once } from 'node:events'
+import { connect } from '../client.js'
+
+test('DSH headless writes and recalls across processes with a scripted provider', {
+  skip: !process.env.TEST_MEMORA_URL || !process.env.DSH_BIN
+}, async t => {
+  const home = await mkdtemp(join(tmpdir(), 'memora-fixture-'))
+  t.after(() => rm(home, { recursive: true, force: true }))
+  const key = 'exports-' + crypto.randomUUID()
+  const marker = crypto.randomUUID()
+  const args = { project: '', key, title: 'Exports timezone', text: 'Exports use UTC ' + marker }
+  const requests = []
+  const server = createServer(async (req, res) => {
+    let raw = ''
+    for await (const chunk of req) raw += chunk
+    const { messages, tools } = JSON.parse(raw)
+    requests.push({ messages, tools })
+    const call = requests.length === 1
+    const delta = call ? {
+      role: 'assistant', tool_calls: [{ index: 0, id: 'call_1', type: 'function',
+        function: { name: 'memora_put', arguments: JSON.stringify(args) } }]
+    } : { role: 'assistant', content: 'done' }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+    for (const [part, finish_reason] of [[delta, null], [{}, call ? 'tool_calls' : 'stop']]) {
+      const event = { id: 'demo', object: 'chat.completion.chunk', created: 1, model: 'demo',
+        choices: [{ index: 0, delta: part, finish_reason }] }
+      res.write('data: ' + JSON.stringify(event) + '\n\n')
+    }
+    res.end('data: [DONE]\n\n')
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  const patch = join(home, 'patch.yml')
+  await writeFile(patch, JSON.stringify([
+    { insert: [{ id: 'memora', name: resolve('index.js') }] },
+    { id: 'llm-pi-ai', name: '@deepseek-ai/dsh-llm-pi-ai', config: { providers: {
+      fixture: { apiKeyEnv: 'FIXTURE_KEY', api: 'openai-completions',
+        baseURL: 'http://127.0.0.1:' + server.address().port + '/v1',
+        models: [{ id: 'demo', name: 'demo', contextWindow: 128000, maxTokens: 4000 }] }
+    } } },
+    { id: 'agent-default-model', name: '@deepseek-ai/dsh-agent-default-model',
+      config: { provider: 'fixture', model: 'demo' } },
+    { id: 'credentials', disabled: true }, { id: 'session-title-llm', disabled: true }
+  ]))
+  const url = process.env.TEST_MEMORA_URL
+  const run = task => promisify(execFile)(resolve(process.env.DSH_BIN), ['headless', '--patch', patch, task], {
+    cwd: home, timeout: 25000, env: { HOME: home, PATH: process.env.PATH,
+      DSH_HOME: home, FIXTURE_KEY: 'fixture', MEMORA_URL: url }
+  })
+  await run('Save exports timezone')
+  assert.equal(requests[0].tools.filter(tool => tool.function.name.startsWith('memora_')).length, 8)
+  const api = connect({ url })
+  const saved = await api.read(args)
+  t.after(() => api.delete({ ...args, etag: saved.etag }))
+  assert.equal(saved.text, args.text)
+  const before = requests.length
+  await run('Which timezone for exports?')
+  assert.ok(JSON.stringify(requests[before].messages).includes(marker))
+})
