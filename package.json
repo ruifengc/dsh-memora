@@ -1,0 +1,14 @@
+{
+  "name": "dsh-memora",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "files": ["index.js", "client.js", "policy.js"],
+  "engines": { "node": ">=22.15" },
+  "scripts": { "test": "node --test" },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.4"
+  }
+}
