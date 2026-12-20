@@ -16,7 +16,7 @@ https://github.com/ruifengc/dsh-memora
 dsh plugin --profile web add github:ruifengc/dsh-memora
 ```
 
-安装后打开 **插件 → 已安装插件 → dsh-memora**，在插件详情页调整设置。升级后请重启 DSH Web，确认「插件运行版本」与已安装版本一致。首次启动会优先复用已有的 Memora，缺少可执行文件时自动下载并校验。看到「Memora 已连接」就可以开始使用。默认无需单独填写模型密钥。
+安装后打开 **插件 → 已安装插件 → Memora 长期记忆（dsh-memora）**，在插件详情页调整设置。升级后请重启 DSH Web，确认「插件运行版本」与已安装版本一致。首次启动会优先复用已有的 Memora，缺少可执行文件时自动下载并校验。看到「Memora 已连接」就可以开始使用。默认无需单独填写模型密钥。
 
 试着告诉 DSH「记住，我希望导出时间统一用 UTC」，再新建会话问「我希望导出时间用什么时区？」
 

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Memora 长期记忆",
+    "description": "跨会话记住个人偏好和项目决策，按当前任务自动回忆，并与连接同一 Memora 的其他 Agent 共享记忆。",
+    "detail": "locale/zh.md"
+  }
+}

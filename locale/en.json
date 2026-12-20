@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Memora Long-Term Memory",
+    "description": "Recall preferences and project decisions across sessions and share them with other agents connected to the same Memora service.",
+    "detail": "locale/en.md"
+  }
+}
