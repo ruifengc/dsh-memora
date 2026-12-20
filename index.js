@@ -52,6 +52,22 @@ function observation({ text, project, source = 'dsh', occurred_at, id }, exec) {
 
 export function apply(ctx, config = Config({})) {
   const api = memoryService(ctx, config)
+  ctx.inject(['webServer'], scope => {
+    scope.effect(() => scope.webServer.register({
+      kind: 'exact', path: '/memora/status', auth: 'required',
+      async handler(req, res, peer) {
+        if (peer?.principal.kind !== 'owner') return res.writeHead(403).end()
+        if (req.method !== 'GET') return res.writeHead(405).end()
+        res.setHeader('Cache-Control', 'no-store')
+        try {
+          const state = await api.status({}, AbortSignal.timeout(2500))
+          res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(state))
+        } catch {
+          res.writeHead(503).end()
+        }
+      }
+    }))
+  })
   const project = process.env.MEMORA_PROJECT
   if (project && !validId(project)) throw new Error('Invalid MEMORA_PROJECT')
   ctx.on('agent/pre-step', (step, next) => {

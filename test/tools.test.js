@@ -4,7 +4,7 @@ import { apply } from '../index.js'
 
 export function install() {
   const tools = {}, hooks = {}
-  apply({ effect() {}, tools: { register(t) { tools[t.name] = t } }, on(event, fn) { hooks[event] = fn } })
+  apply({ inject() {}, effect() {}, tools: { register(t) { tools[t.name] = t } }, on(event, fn) { hooks[event] = fn } })
   return { tools, hooks }
 }
 
