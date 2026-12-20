@@ -1,10 +1,14 @@
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { createHash } from 'node:crypto'
 import { recall, sensitive } from './policy.js'
-import { connect, validId } from './client.js'
+import { memoryService } from './service.js'
+import { Config, settings } from './model.js'
+import { validId } from './client.js'
+
+export { Config }
 
 export const name = 'dsh-memora'
-export const inject = ['tools']
+export const inject = ['tools', 'llm', 'agentDefaultModel']
 
 const string = (description, required = false) => ({ type: 'string', description, ...(required && { required }) })
 const project = string('Shared project ID, "" for personal. Omit for all scopes or automatic routing.')
@@ -17,7 +21,7 @@ const source = string('Short provenance label without private paths. Defaults to
 const text = string('One durable, verified fact or decision. Never store credentials or raw chats.', true)
 
 const tools = {
-  status: ['Check Memora availability and llm_configured before choosing remember or put.', {}],
+  status: ['Check Memora availability and organizer_available before choosing remember or put.', {}],
   context: ['Get shared startup Markdown and topic routes. Omit project for directory.', {
     project, after: string('Project cursor from the next URL, without the URL prefix.')
   }],
@@ -46,13 +50,18 @@ function observation({ text, project, source = 'dsh', occurred_at, id }, exec) {
   return { ...body, id: id ?? 'dsh-' + createHash('sha256').update(JSON.stringify(body)).digest('hex') }
 }
 
-export function apply(ctx) {
-  const api = connect({ url: process.env.MEMORA_URL, token: process.env.MEMORA_TOKEN })
+export function apply(ctx, config = Config({})) {
+  const api = memoryService(ctx, config)
   const project = process.env.MEMORA_PROJECT
   if (project && !validId(project)) throw new Error('Invalid MEMORA_PROJECT')
-  ctx.on('agent/pre-step', recall(api, {
-    project, automatic: process.env.MEMORA_AUTO_SAVE !== '0', search: process.env.MEMORA_AUTO_SEARCH !== '0'
-  }))
+  ctx.on('agent/pre-step', (step, next) => {
+    const { autoSave, autoSearch } = settings(config)
+    return recall(api, {
+      project,
+      automatic: autoSave && process.env.MEMORA_AUTO_SAVE !== '0',
+      search: autoSearch && process.env.MEMORA_AUTO_SEARCH !== '0'
+    })(step, next)
+  })
   for (const [operation, [description, parameters]] of Object.entries(tools)) {
     ctx.tools.register(defineTool({
       name: 'memora_' + operation, host: 'independent', description, parameters,

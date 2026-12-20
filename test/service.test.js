@@ -1,0 +1,59 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { join } from 'node:path'
+import { launch } from '../service.js'
+import { Config } from '../model.js'
+import { connect } from '../client.js'
+
+async function listen(server) {
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  return server.address().port
+}
+
+test('do not replace an unrecognized or protected listener', async t => {
+  const server = createServer()
+  const port = await listen(server)
+  t.after(() => server.close())
+  assert.equal(await launch({}, Config({}), null, {}, port), undefined)
+})
+
+for (const mode of ['dsh', 'independent']) {
+  test('real Memora organizer via ' + mode, { skip: !process.env.TEST_MEMORA_BIN }, async t => {
+    const probe = createServer()
+    const port = await listen(probe)
+    await new Promise(resolve => probe.close(resolve))
+    const api = connect({ url: 'http://127.0.0.1:' + port })
+    const response = JSON.stringify({ action: 'create', project: '', title: 'Time', text: 'Prefer UTC.' })
+    let model, auth
+    const provider = createServer(async (req, res) => {
+      let raw = ''
+      for await (const chunk of req) raw += chunk
+      model = JSON.parse(raw).model
+      auth = req.headers.authorization
+      res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: response } }] }))
+    })
+    const endpoint = 'http://127.0.0.1:' + await listen(provider) + '/v1'
+    t.after(() => provider.close())
+    const ctx = {
+      get: () => ({ resolve: async () => ({ value: 'fixture' }) }),
+      llm: { async *stream(request) {
+        model = request.model
+        yield { type: 'text-delta', text: response }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      } }
+    }
+    const config = Config({ mode, endpoint, model: 'standalone', selection: '["fixture","small"]' })
+    const owned = await launch(ctx, config, api, {
+      HOME: process.env.HOME, MEMORA_BIN: process.env.TEST_MEMORA_BIN,
+      MEMORA_DB: join(process.env.HOME, mode + '.db')
+    }, port)
+    t.after(() => owned.stop())
+    const result = await api.remember({ text: 'Use UTC.', project: '' })
+    assert.equal(result.action, 'created')
+    assert.equal(model, mode === 'dsh' ? 'small' : 'standalone')
+    assert.equal(auth, mode === 'dsh' ? undefined : 'Bearer fixture')
+  })
+}

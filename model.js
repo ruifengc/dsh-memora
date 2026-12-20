@@ -36,9 +36,12 @@ export function route(ctx, config, configured) {
 }
 
 // Bind each independent credential to one endpoint so changing URLs never forwards an old key.
-export async function independentKey(ctx, endpoint) {
-  const ref = 'MEMORA_KEY_' + createHash('sha256').update(endpoint).digest('hex').toUpperCase()
-  return resolveCredentialRef(ctx, ref)
+export function keyRef(endpoint) {
+  return 'MEMORA_KEY_' + createHash('sha256').update(endpoint).digest('hex').toUpperCase()
+}
+
+export function independentKey(ctx, endpoint) {
+  return resolveCredentialRef(ctx, keyRef(endpoint))
 }
 
 export async function generate(ctx, target, messages, signal) {

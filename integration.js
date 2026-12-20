@@ -31,7 +31,7 @@ try {
     if (i === 49) throw new Error('Test service did not start')
   }
   const runner = spawn(process.execPath, ['--test'], {
-    stdio: 'inherit', env: { HOME: dir, PATH: process.env.PATH, TEST_MEMORA_URL: url,
+    stdio: 'inherit', env: { HOME: dir, PATH: process.env.PATH, TEST_MEMORA_URL: url, TEST_MEMORA_BIN: resolve(process.argv[2]),
       DSH_BIN: process.env.DSH_BIN || resolve('node_modules/.bin/dsh') }
   })
   const [code] = await once(runner, 'exit')
