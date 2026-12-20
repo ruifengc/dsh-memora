@@ -3,10 +3,6 @@ import { createUserMessage } from '@deepseek-ai/dsh-llm'
 const privateInput = /(?:password|secret|api[-_ ]?key|token|bearer|private key|密码|口令|密钥|令牌|sk-[\w-]{10,}|gh[pousr]_|:\/\/[^/\s]+@)/i
 const optOut = /(?:不要|不许|别|无需|禁止).{0,8}(?:记|保存|存储|留存)|(?:do not|don't|never) (?:save|remember|store)|off the record/i
 
-export function sensitive(text) {
-  return privateInput.test(text)
-}
-
 function excerpt(text) {
   let result = ''
   for (const char of text) {
@@ -25,7 +21,7 @@ export function recall(api, { project, automatic, search }) {
     if (decision.kind === 'reject' || signal.aborted) return decision
     const input = decision.messages.filter(m => m.source?.kind === 'user')
       .flatMap(m => m.content).filter(c => c.type === 'text').map(c => c.text).join('\n').trim()
-    if (!input || optOut.test(input) || sensitive(input)) return decision
+    if (!input || optOut.test(input) || privateInput.test(input)) return decision
 
     const budget = AbortSignal.any([signal, AbortSignal.timeout(1500)])
     const [status, context, hits] = await Promise.allSettled([

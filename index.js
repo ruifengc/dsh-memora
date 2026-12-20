@@ -1,6 +1,6 @@
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { createHash } from 'node:crypto'
-import { recall, sensitive } from './policy.js'
+import { recall } from './policy.js'
 import { memoryService } from './service.js'
 import { Config, settings } from './model.js'
 import { validId } from './client.js'
@@ -86,9 +86,6 @@ export function apply(ctx, config = Config({})) {
         render: (_, result) => [{ type: 'text', text: JSON.stringify(result) }]
       },
       async execute(args, exec) {
-        if (args.text && sensitive([args.text, args.title, args.source].join(" "))) {
-          throw new Error("Remove credential-like content before saving.")
-        }
         const input = operation === 'remember' ? observation(args, exec) : args
         return api[operation](input, exec.signal)
       }

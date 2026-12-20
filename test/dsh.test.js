@@ -16,7 +16,7 @@ test('DSH headless writes and recalls across processes with a scripted provider'
   t.after(() => rm(home, { recursive: true, force: true }))
   const key = 'exports-' + crypto.randomUUID()
   const marker = crypto.randomUUID()
-  const args = { project: '', key, title: 'Exports timezone', text: 'Exports use UTC ' + marker }
+  const args = { project: '', key, title: 'Exports timezone API key', text: 'Exports use UTC and max_tokens ' + marker }
   const requests = []
   const server = createServer(async (req, res) => {
     let raw = ''

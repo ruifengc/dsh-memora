@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { join } from 'node:path'
-import { launch } from '../service.js'
+import { launch, memoryService } from '../service.js'
 import { Config } from '../model.js'
 import { connect } from '../client.js'
 
@@ -57,3 +57,25 @@ for (const mode of ['dsh', 'independent']) {
     assert.equal(auth, mode === 'dsh' ? undefined : 'Bearer fixture')
   })
 }
+
+test('local drafts validate structure without screening the model output for keywords', async t => {
+  const draft = { title: 'API key', text: '设置 max_tokens，登录需要密码' }
+  const ctx = {
+    on() {}, effect() {},
+    llm: { async *stream() {
+      yield { type: 'text-delta', text: JSON.stringify(draft) }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    } }
+  }
+  const api = memoryService(ctx, Config({ selection: '["fixture","small"]', mode: 'dsh' }),
+    { MEMORA_URL: 'http://127.0.0.1:8787' })
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.endsWith('/status')) return Response.json({ service: 'memora', llm_configured: false })
+    return Response.json(JSON.parse(options.body))
+  })
+  const input = { id: 'example', text: '整理配置说明', source: 'guide' }
+  const result = await api.remember(input)
+  assert.deepEqual(result.memory, { ...draft, source: input.source })
+  draft.text = ' '
+  await assert.rejects(api.remember(input), /Invalid memory draft/)
+})
