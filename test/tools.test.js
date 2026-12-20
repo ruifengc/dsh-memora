@@ -53,3 +53,32 @@ test('put and remember forward upstream content without keyword filtering', asyn
   assert.equal(requests[1].text, text)
   assert.equal(requests[1].source, source)
 })
+
+test('Web status reports the loaded plugin version even when Memora is offline', async t => {
+  const { default: manifest } = await import('../package.json', { with: { type: 'json' } })
+  process.env.MEMORA_URL = 'http://127.0.0.1:8787'
+  let route
+  apply({
+    effect() {}, on() {}, tools: { register() {} },
+    inject(_, register) {
+      register({ effect: run => run(), webServer: { register(value) { route = value } } })
+    }
+  })
+  let offline = false
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (offline) throw new Error('offline')
+    return Response.json({ service: 'memora', llm_configured: true })
+  })
+  const res = {
+    setHeader() {},
+    writeHead(code) { this.code = code; return this },
+    end(data) { this.data = data && JSON.parse(data) }
+  }
+  for (offline of [false, true]) {
+    await route.handler({ method: 'GET' }, res, { principal: { kind: 'owner' } })
+    assert.equal(res.code, offline ? 503 : 200)
+    assert.equal(res.data.pluginVersion, manifest.version)
+  }
+  await route.handler({ method: 'GET' }, res)
+  assert.equal(res.code, 403)
+})

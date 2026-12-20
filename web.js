@@ -33,7 +33,7 @@ window.__ModuleLoader__.load({ id: 'dsh-memora', factory: require => {
         try {
           const res = await fetch('/memora/status', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
           const result = await res.json()
-          update(res.ok ? result : { offline: true, phase: result.phase })
+          update(res.ok ? result : { ...result, offline: true })
         } catch { update({ offline: true }) }
       }
       const load = () => ctx.remote.models.catalog().then(r => list(r.ok ? r.value : { groups: [] })).catch(() => list({ groups: [] }))
@@ -92,6 +92,7 @@ window.__ModuleLoader__.load({ id: 'dsh-memora', factory: require => {
       return h('section', { style: { ...row, maxWidth: 560, gap: 19, padding: '10px 0', fontSize: 14 } },
         h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between' } },
           h('div', { style: row },
+            status?.pluginVersion && h('span', { style: note }, '插件运行版本 v' + status.pluginVersion),
             h('strong', null, !status ? '正在检查 Memora…' : status.offline ? (['downloading', 'starting'].includes(status.phase) ? '正在准备 Memora' : '无法连接 Memora') : 'Memora 已连接'),
             status && h('span', { style: note }, status.offline ? errors[status.phase] || '请检查服务地址与启动配置。' :
               (status.memory_mode === 'dsh' ? 'DSH 模型' : '独立模型') + ' · ' +
@@ -128,11 +129,10 @@ window.__ModuleLoader__.load({ id: 'dsh-memora', factory: require => {
             onClick: save }, busy ? '保存中…' : '保存设置'),
           h('span', { role: 'status', style: note }, notice)))
     }
-    function Page({ view }) {
-      return view === 'summary' ? '选择整理模型，管理跨会话回忆与记忆。' : h(Editor)
-    }
-    ctx.effect(() => ctx.configForms.whileServed(['memora'], () => ctx.slots.inject('plugins.item', () =>
-      ctx.slots.register({ name: 'plugins.item', id: 'memora', order: 45, label: () => 'Memora 长期记忆' }, Page))))
+    ctx.effect(() => ctx.configForms.whileServed(['memora'], () =>
+      ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+        name: 'plugins.bundle.config', key: 'dsh-memora'
+      }, Editor))))
   }
   return { inject: ['slots', 'configForms', 'remote', 'remote.models', 'remote.credentials'], apply }
 } })

@@ -1,3 +1,4 @@
+import manifest from './package.json' with { type: 'json' }
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import { createHash } from 'node:crypto'
 import { recall } from './policy.js'
@@ -61,9 +62,9 @@ export function apply(ctx, config = Config({})) {
         res.setHeader('Cache-Control', 'no-store')
         try {
           const state = await api.status({}, AbortSignal.timeout(2500))
-          res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(state))
+          res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ...state, pluginVersion: manifest.version }))
         } catch {
-          res.writeHead(503, { 'Content-Type': 'application/json' }).end(JSON.stringify({ phase: api.phase() }))
+          res.writeHead(503, { 'Content-Type': 'application/json' }).end(JSON.stringify({ phase: api.phase(), pluginVersion: manifest.version }))
         }
       }
     }))
