@@ -2,17 +2,27 @@
 
 给 DSH 接入 [Memora](https://github.com/ruifengc/memora) 的 Cordis 插件。多个 Agent 连接同一个服务，即可共享个人偏好和项目知识。个人记忆的 project 是空字符串，项目 ID 用于归类，检索默认跨项目。
 
-## 在 DSH Web 中使用
+## 安装
 
-验证版本为 DSH 0.3.0-rc.4 和 Memora 5c6bb5a。建议使用 Node 24.24 与 pnpm 10。先在插件目录运行以下命令，确保使用与日常 DSH 相同的 DSH_HOME。
+在 DSH 网页打开 **插件 → 添加插件**，粘贴下面的仓库地址并安装。
 
-```sh
-npm ci --ignore-scripts
-node_modules/.bin/dsh plugin --profile web add "$PWD"
-node_modules/.bin/dsh web
+```text
+https://github.com/ruifengc/dsh-memora
 ```
 
-如果 Web 已运行，安装后重启原 Web 进程。打开「插件 → Memora 长期记忆」。页面显示生效的模型来源，「测试连接」只检查服务状态，不发送付费推理请求。Web 与 headless 是独立的 profile，各自保存插件设置。
+也可以在终端执行一条命令。
+
+```sh
+dsh plugin --profile web add github:ruifengc/dsh-memora
+```
+
+安装后打开 **插件 → Memora 长期记忆**。如果页面还没有出现，重启 DSH Web。首次启动会优先复用已有的 Memora，缺少可执行文件时自动下载并校验。看到「Memora 已连接」就可以开始使用。默认无需单独填写模型密钥。
+
+试着告诉 DSH「记住，我希望导出时间统一用 UTC」，再新建会话问「我希望导出时间用什么时区？」
+
+## 选择记忆模型
+
+「测试连接」检查 Memora 服务状态，不发送付费推理请求。Web 与 headless 各自保存插件设置。
 
 首次使用默认开启自动选择。已有 Memora 配置了模型时沿用该模型，否则跟随 DSH 默认模型。点击以下任意一种模式可手动选择，再次勾选自动选择可恢复默认行为。
 
@@ -24,28 +34,19 @@ node_modules/.bin/dsh web
 ## 服务生命周期
 
 - 优先复用本机 127.0.0.1:8787。检测到监听者时不会接管或重启，即使认证失败。显式设置 MEMORA_URL 时只连接指定服务。
-- 如果默认端口拒绝连接，插件从 MEMORA_BIN 或 PATH 查找并启动 memora。需要预先安装可执行文件。可用 Go 1.26 以上在 Memora 仓库执行 `CGO_ENABLED=0 go build -o memora ./cmd/memora`，再将 MEMORA_BIN 指向生成的文件。
+- 默认端口拒绝连接时，优先使用 MEMORA_BIN 指定的文件，其次从 PATH 查找 memora。未找到时，插件检查用户缓存，再从 [Memora Releases](https://github.com/ruifengc/memora/releases) 下载匹配系统的文件。支持 Linux、macOS、Windows 的 x64 和 ARM64。下载和缓存文件都要通过插件内置的 SHA-256 校验才能运行。
+- 下载支持 HTTPS_PROXY。离线环境或其他架构可以用 MEMORA_BIN 指定自己的可执行文件。下载失败时检查网络，重启 DSH 重试。
 - 插件启动的服务使用 Memora 默认数据库，或由 MEMORA_DB 指定路径。DSH 模式使用带临时凭据的回环代理，独立模式由 Memora 直接调用配置的模型。切换来源时只重启插件自己启动的实例。退出 DSH 时会停止该实例。若其他 Agent 需要全天候访问，请单独常驻运行 Memora 并配置它的独立模型。
 - 已有服务只在启动时读取模型配置。沿用其模型时，记忆整合和主题维护全部由服务完成。若指定其他模型，或已有服务未配模型而选择 DSH，插件将新观察交给所选模型提炼，再按事件 ID 条件创建笔记。此时 memora_status 返回 local_draft=true，已有服务的后台整理配置不变。这个路径不提供服务端的观察归档、自动合并和项目路由。先搜索已有记忆，纠正时使用带 etag 的 memora_put。
 - 本机免认证时，同机其他进程也可访问服务。仅在可信单用户环境使用。模型供应商将接收整理所需的记忆内容，DSH 模式的记忆推理同样可能产生费用。
 
-## 命令行临时加载
+## 可选配置
 
-以下方式只加载服务端插件，Web 设置页需要上面的 bundle 安装方式。请勿对同一 profile 重复加载。
-
-在插件目录安装依赖，生成包含本机绝对路径的补丁。移动目录后需要重新生成。
-
-```sh
-npm ci --ignore-scripts
-node patch.js > memora.patch.yml
-export MEMORA_URL=http://127.0.0.1:8787
-node_modules/.bin/dsh headless --patch "$PWD/memora.patch.yml" '请调用 memora_status 检查记忆服务'
-```
-
-也可用现有的 DSH 启动命令，在 profile 名之后追加同样的 --patch 参数。长期使用时把补丁中的 insert 项合并到对应 profile 的 cordis.patch.yml，保留原有配置，避免重复加载。移除该项即可卸载，服务数据保留。DSH 聊天模型需在所用 profile 中单独配置。
+在启动 DSH 的环境中设置。无需为默认安装手动设置这些变量。
 
 | 环境变量 | 默认与用途 |
 | --- | --- |
+| MEMORA_AUTO_DOWNLOAD | 设为 0 禁止联网下载，仍可使用已校验的缓存 |
 | MEMORA_AUTOSTART | 设为 0 关闭自动启动 |
 | MEMORA_BIN / MEMORA_DB | 可执行文件与数据库路径，仅用于插件启动的服务 |
 | MEMORA_URL | 默认 http://127.0.0.1:8787 ，填写服务根地址。非本机地址要求 HTTPS 和令牌 |
@@ -73,11 +74,13 @@ node_modules/.bin/dsh headless --patch "$PWD/memora.patch.yml" '请调用 memora
 
 插件不识别 Hermes 路径或格式。读取、判断和分批执行由 DSH 负责。
 
-## 验证
+## 本地开发和验证
+
+在插件源码目录运行 `npm ci --ignore-scripts`。调试 Web 时可用 `dsh plugin --profile web add "$PWD"` 链接源码。临时调试 headless 时可用 `node patch.js > memora.patch.yml` 生成本机补丁，再通过 `--patch` 加载。避免对同一个 profile 重复加载。
 
 ```sh
 npm test
 npm run integration -- /path/to/memora
 ```
 
-第一条命令运行离线测试，跳过需要外部可执行文件的集成用例。第二条命令用指定的可执行文件启动临时数据库，运行全部测试后清理。端到端用例用本地脚本模拟模型响应，启动两个真实 DSH headless 进程，验证聊天模型调用独立选定的 DSH 记忆模型，且第一次写入的随机标记进入第二次模型请求。另有真实 Memora 通过代理和独立接口整理观察的测试。它不评价模型的记忆判断，也不验证远程模型服务。
+第一条命令运行离线测试，跳过需要外部可执行文件的集成用例。第二条命令用指定的可执行文件启动临时数据库并在测试后清理。若使用插件固定的发布文件，可同时将 TEST_MEMORA_ASSET 指向该文件，额外验证缓存损坏后的恢复。端到端用例用本地脚本模拟模型响应，启动两个真实 DSH headless 进程，验证聊天模型调用独立选定的 DSH 记忆模型，且第一次写入的随机标记进入第二次模型请求。另有真实 Memora 通过代理和独立接口整理观察的测试。它不评价模型的记忆判断，也不验证远程模型服务。

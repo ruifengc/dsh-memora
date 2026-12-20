@@ -32,6 +32,7 @@ try {
   }
   const runner = spawn(process.execPath, ['--test'], {
     stdio: 'inherit', env: { HOME: dir, PATH: process.env.PATH, TEST_MEMORA_URL: url, TEST_MEMORA_BIN: resolve(process.argv[2]),
+      TEST_MEMORA_ASSET: process.env.TEST_MEMORA_ASSET,
       DSH_BIN: process.env.DSH_BIN || resolve('node_modules/.bin/dsh') }
   })
   const [code] = await once(runner, 'exit')
