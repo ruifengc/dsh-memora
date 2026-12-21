@@ -8,6 +8,9 @@ window.__ModuleLoader__.load({ id: 'dsh-memora', factory: require => {
   const button = { ...control, width: 'auto', cursor: 'pointer' }
   const note = { fontSize: 13, opacity: 0.76, lineHeight: 1.6 }
   const dark = '#146453'
+  // Host routes live at the DSH root; resolve them against the page base so
+  // prefix-stripping deployments (publicUrl https://host/prefix/) reach them too.
+  const memoraUrl = path => new URL(path, document.baseURI)
   const errors = {
     downloading: '首次启动，正在下载 Memora。完成后会自动连接。',
     starting: '正在启动本机服务…',
@@ -40,7 +43,7 @@ window.__ModuleLoader__.load({ id: 'dsh-memora', factory: require => {
     const project = scope === 'all' ? undefined : scope === 'personal' ? '' : name.trim()
     const invalid = scope === 'project' && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(project)
     const request = async args => {
-      const res = await fetch('/memora/dream', { method: 'POST', cache: 'no-store',
+      const res = await fetch(memoraUrl('memora/dream'), { method: 'POST', cache: 'no-store',
         headers: { 'Content-Type': 'application/json', 'X-Memora': 'dream' }, body: JSON.stringify(args) })
       if (!res.ok) throw Error(({ 404: '未找到记录或接口，请确认 Memora 已升级。',
         412: '已有任务运行、证据已更新或所选修改互相冲突。请查看最近任务，必要时重新整理。',
@@ -177,7 +180,7 @@ window.__ModuleLoader__.load({ id: 'dsh-memora', factory: require => {
       const check = async () => {
         update(null)
         try {
-          const res = await fetch('/memora/status', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+          const res = await fetch(memoraUrl('memora/status'), { cache: 'no-store', signal: AbortSignal.timeout(5000) })
           const result = await res.json()
           update(res.ok ? result : { ...result, offline: true })
         } catch { update({ offline: true }) }
